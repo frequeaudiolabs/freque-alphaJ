@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JUNE-21 mini</title>
+<style>
+:root{color-scheme:dark;--bg:#161616;--pn:#202020;--tx:#d8d8d8;--dim:#8a8a8a;--ac:#e8392b}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--tx);font:14px/1.4 "Helvetica Neue",Arial,sans-serif}
+h1{margin:0 0 4px;font-size:26px;letter-spacing:.04em;font-weight:800;color:#9a9a9a}
+h1 b{color:var(--ac)}
+#hint{margin:0 0 14px;color:var(--dim)}
+#panel{display:flex;flex-wrap:wrap;gap:10px}
+section{background:var(--pn);border-top:4px solid var(--c);padding:8px 12px 10px;min-width:170px;flex:1 1 170px}
+section h2{margin:0 0 6px;font-size:14px;font-weight:700;color:var(--c)}
+label{display:grid;grid-template-columns:62px 1fr 44px;align-items:center;gap:6px;margin:3px 0;font-size:12px;color:var(--dim)}
+label output{text-align:right;font-variant-numeric:tabular-nums}
+select{grid-column:2/4;background:#111;color:var(--tx);border:1px solid #444;padding:3px;font-size:13px}
+input[type=range]{width:100%;accent-color:var(--c)}
+#kb{position:relative;height:130px;margin-top:16px;user-select:none;touch-action:none}
+.w,.b{position:absolute;top:0;border-radius:0 0 4px 4px}
+.w{height:100%;background:#eee;border:1px solid #888}
+.b{height:62%;background:#111;border:1px solid #000;z-index:2}
+.w.on{background:var(--ac)}.b.on{background:#a82419}
+#oct{margin-top:10px;color:var(--dim)}
+button{background:#2a2a2a;color:var(--tx);border:1px solid #555;padding:4px 12px;font-size:13px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ac)}
+#bk{margin-top:22px}#bk h2{margin:0 0 6px;font-size:16px;color:#9a9a9a}#bk h3{margin:6px 0;font-size:13px;color:var(--dim);font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.lst{height:300px;overflow:auto;background:var(--pn);border:1px solid #333}
+.r{padding:2px 8px;cursor:pointer;font:12px/1.7 ui-monospace,Menlo,monospace;white-space:pre}.r i{color:var(--dim);font-style:normal;display:inline-block;width:28px}
+.r.on{background:var(--ac);color:#fff}.r.on i{color:#fff}.bar{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center}
+input[type=text]{background:#111;color:var(--tx);border:1px solid #444;padding:4px 6px;font-size:13px}.dim{color:var(--dim)}
+@media(max-width:700px){.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>JUNE-<b>21</b> mini</h1>
+<p id="hint">鍵盤をクリックすると音が出ます。パソコンのキーボードは A W S E D F T G Y H U J K O L P ; が鍵盤、Z/X で1オクターブ下げ/上げ。</p>
+<div id="panel"></div>
+<div id="kb"></div>
+<div id="oct"><button id="dn">Z ▼</button> <button id="up">▲ X</button> 基準の音: <span id="base"></span> ／ 同時発音: 6音</div>
+
+<div id="bk">
+<h2>音色バンク（.syx）</h2>
+<div class="bar"><button id="open">syxを開く</button><input id="f" type="file" accept=".syx" multiple hidden><button id="o1">いまの音を単品syx（APR形式）で書き出し</button><button id="ob">マイバンクをsyxで書き出し</button><span id="msg" class="dim"></span></div>
+<div class="two">
+<div><h3>読み込んだ音色（クリックで音が出ます）</h3><div class="lst" id="lib"></div></div>
+<div><h3>マイバンク（64枠・ドラッグで入れ替え）</h3><div class="lst" id="my"></div>
+<div class="bar"><button id="up2">▲</button><button id="dn2">▼</button><input id="nm" type="text" maxlength="10" size="11"><button id="rn">名前を変更</button></div>
+<div class="bar"><button id="cp">左で選んだ音を、この枠へコピー</button><button id="sv">いまの音を、この枠へ保存</button><button id="cl">空にする</button></div></div>
+</div></div>
+<script>
+// ============ 1. つまみの一覧（ここを書き換えると、つまみを増やしたり変えたりできます） ============
+// k=名前 t=表示名 min/max=範囲 v=最初の値 log=1なら対数 u=単位
+const NUM=(k,t,v)=>({k,t,min:0,max:127,v,int:1}), SEL=(k,t,o,v)=>({k,t,sel:o,v});
+const GROUPS = [
+ {n:'LFO', c:'#2fb7c9', items:[NUM('lforate','RATE',40), NUM('lfodely','DELAY',0), NUM('dcolfo','→ DCO',0), NUM('vcflfo','→ VCF',0)]},
+ {n:'DCO', c:'#f0a030', items:[
+   SEL('dcorng','RANGE',["4'","8'","16'","32'"],1), SEL('saw','SAW',['OFF','1','2','3','4','5'],1), SEL('pulse','PULSE',['OFF','1','2','3'],0),
+   NUM('pwpwm','PW / PWM量',60), NUM('pwmrate','PWM RATE',0), SEL('sub','SUB形',['1','2','3','4','5','6'],0), SEL('sublevl','SUB',['0','1','2','3'],0),
+   SEL('noislvl','NOISE',['0','1','2','3'],0), SEL('dcoenv','ENV向き',['NORM','INV','D-NORM','D-INV'],0), NUM('dcoenvd','ENV量',0)]},
+ {n:'VCF', c:'#e8392b', items:[
+   SEL('hpf','HPF',['0','1','2','3'],1), NUM('vcffreq','FREQ',80), NUM('vcfreso','RES',30), NUM('vcfenvd','ENV量',50),
+   SEL('vcfenv','ENV向き',['NORM','INV','D-NORM','DYN'],0), {k:'vcfkybd',t:'KEY FOLLOW',min:0,max:15,v:8,int:1}]},
+ {n:'ENV（4段）', c:'#8bc34a', items:[
+   NUM('envt1','T1',10), NUM('envl1','L1',127), NUM('envt2','T2',50), NUM('envl2','L2',80), NUM('envt3','T3',40), NUM('envl3','L3',60), NUM('envt4','T4（余韻）',50)]},
+ {n:'VCA / CHORUS', c:'#a98bff', items:[
+   NUM('vcalevl','LEVEL',90), SEL('vcaenv','VCA',['ENV','GATE','ENV-D','GATE-D'],0), SEL('chorus','CHORUS',['OFF','ON'],1), NUM('crs','CHORUS RATE',30)]}
+];
+
+// ============ 2. 画面（つまみ）を作る ============
+const S = {};                       // いまの値がここに入る
+const SPEC = {};
+const toVal=(sp,p)=>{ const v=sp.log ? sp.min*Math.pow(sp.max/sp.min,p) : sp.min+(sp.max-sp.min)*p; return sp.int?Math.round(v):v; };
+const toPos=(sp,v)=> sp.log ? Math.log(v/sp.min)/Math.log(sp.max/sp.min) : (v-sp.min)/(sp.max-sp.min);
+const fmt=(v,u)=>(Number.isInteger(v)?v:(v<10?v.toFixed(2):Math.round(v)))+(u||'');
+
+const panel=document.getElementById('panel');
+GROUPS.forEach(g=>{
+  const sec=document.createElement('section'); sec.style.setProperty('--c',g.c);
+  sec.innerHTML='<h2>'+g.n+'</h2>';
+  g.items.forEach(sp=>{
+    SPEC[sp.k]=sp; S[sp.k]=sp.v;
+    const lb=document.createElement('label');
+    if(sp.sel){
+      lb.innerHTML='<span>'+sp.t+'</span><select data-k="'+sp.k+'">'+sp.sel.map((o,i)=>'<option value="'+i+'"'+(i===sp.v?' selected':'')+'>'+o+'</option>').join('')+'</select>';
+    }else{
+      lb.innerHTML='<span>'+sp.t+'</span><input type="range" min="0" max="1000" value="'+Math.round(toPos(sp,sp.v)*1000)+'" data-k="'+sp.k+'"><output>'+fmt(sp.v,sp.u)+'</output>';
+    }
+    sec.appendChild(lb);
+  });
+  panel.appendChild(sec);
+});
+panel.addEventListener('input',e=>{
+  const k=e.target.dataset.k; if(!k) return; const sp=SPEC[k];
+  if(sp.sel){ S[k]=+e.target.value; }
+  else{ S[k]=toVal(sp,e.target.value/1000); e.target.nextElementSibling.textContent=fmt(S[k],sp.u); }
+  apply();
+});
+
+// ============ 3. 音の部品（Web Audio） ============
+// 表は、JUNE-21本体の表をそのまま写したものです
+// T1/T3/T4=エンベロープ時間 LV=LFOのDCO深さ LR=LFO速さ(Hz) LD=LFO遅れ(秒) PR=PWM速さ(Hz) CR=コーラス速さ(Hz) DY=ベロシティでのVCA KU/KL=キーフォロー
+const T1=[0.00419,0.00449,0.00481,0.00515,0.00552,0.00592,0.00635,0.0068,0.00729,0.00781,0.00837,0.00897,0.00962,0.01031,0.01105,0.01184,0.01269,0.0136,0.01458,0.01562,0.01675,0.01795,0.01924,0.02062,0.0221,0.02368,0.02538,0.02721,0.02916,0.03125,0.03349,0.0359,0.03847,0.04124,0.04419,0.04737,0.05077,0.05441,0.05831,0.0625,0.06699,0.07179,0.07695,0.08247,0.08839,0.09473,0.10153,0.10882,0.11663,0.125,0.13397,0.14359,0.15389,0.16494,0.17678,0.18946,0.20306,0.21764,0.23326,0.25,0.26794,0.28718,0.30779,0.32988,0.35355,0.37893,0.40613,0.43528,0.46652,0.5,0.53589,0.57435,0.61557,0.65975,0.70711,0.75786,0.81225,0.87055,0.93303,1.0,1.07177,1.1487,1.23114,1.31951,1.41421,1.51572,1.62451,1.7411,1.86607,2.0,2.14355,2.2974,2.46229,2.63902,2.82843,3.03143,3.24901,3.4822,3.73213,4.0,4.28709,4.59479,4.92458,5.27803,5.65685,6.06287,6.49802,6.96441,7.46426,8.0,8.57419,9.18959,9.84915,10.55606,11.31371,12.12573,12.99604,13.92881,14.92853,16.0,17.14838,18.37917,19.69831,21.11213,22.62742,24.25146,25.99208,26.99208], T3=[0.09,0.097,0.104,0.111,0.118,0.125,0.132,0.139,0.146,0.153,0.16,0.164,0.168,0.172,0.176,0.18,0.184,0.188,0.192,0.196,0.2,0.205,0.21,0.215,0.22,0.225,0.23,0.235,0.24,0.245,0.25,0.258,0.266,0.274,0.282,0.29,0.298,0.306,0.314,0.322,0.33,0.348,0.366,0.384,0.402,0.42,0.438,0.456,0.474,0.492,0.51,0.539,0.568,0.597,0.626,0.655,0.684,0.713,0.742,0.771,0.8,0.858,0.916,0.974,1.032,1.09,1.148,1.206,1.264,1.322,1.38,1.545,1.71,1.875,2.04,2.205,2.37,2.535,2.7,2.865,3.03,3.595,4.16,4.725,5.29,5.855,6.42,6.985,7.55,8.115,8.68,9.224,9.768,10.312,10.856,11.4,11.864,12.328,12.792,13.256,13.72,14.4475,15.175,15.9025,16.63,17.3575,18.085,18.8125,19.54,20.2675,20.995,22.0485,23.102,24.1555,25.209,26.2625,27.316,28.3695,29.423,30.4765,31.53,32.39429,33.25857,34.12286,34.98714,35.85143,36.71571,37.58], T4=[0.007,0.0093,0.0116,0.0139,0.0162,0.0185,0.0208,0.0231,0.0254,0.0277,0.03,0.0344,0.0388,0.0432,0.0476,0.052,0.0564,0.0608,0.0652,0.0696,0.074,0.0831,0.0922,0.1013,0.1104,0.1195,0.1286,0.1377,0.1468,0.1559,0.165,0.1841,0.2032,0.2223,0.2414,0.2605,0.2796,0.2987,0.3178,0.3369,0.356,0.3944,0.4328,0.4712,0.5096,0.548,0.5864,0.6248,0.6632,0.7016,0.74,0.808,0.876,0.944,1.012,1.08,1.148,1.216,1.284,1.352,1.42,1.541,1.662,1.783,1.904,2.025,2.146,2.267,2.388,2.509,2.63,2.887,3.144,3.401,3.658,3.915,4.172,4.429,4.686,4.943,5.2,5.52,5.84,6.16,6.48,6.8,7.12,7.44,7.76,8.08,8.4,8.909,9.418,9.927,10.436,10.945,11.454,11.963,12.472,12.981,13.49,14.243,14.996,15.749,16.502,17.255,18.008,18.761,19.514,20.267,21.02,22.101,23.182,24.263,25.344,26.425,27.506,28.587,29.668,30.749,31.83,32.90286,33.97571,35.04857,36.12143,37.19429,38.26714,39.34], LV=[0.0,0.0,0.0,0.0,0.0,0.00157,0.00335,0.00513,0.00691,0.00869,0.01047,0.01225,0.01404,0.01582,0.0176,0.01938,0.02116,0.02294,0.02472,0.0265,0.02829,0.02989,0.0315,0.0331,0.03471,0.03631,0.03792,0.03952,0.04113,0.04273,0.04434,0.046,0.04766,0.04932,0.05097,0.05263,0.05429,0.05595,0.05761,0.05927,0.06093,0.06251,0.06409,0.06567,0.06726,0.06884,0.07042,0.072,0.07359,0.07517,0.07675,0.0784,0.08006,0.08171,0.08336,0.08501,0.08666,0.08831,0.08996,0.09161,0.09327,0.09594,0.09862,0.10129,0.10397,0.10664,0.10932,0.11199,0.11467,0.11735,0.12002,0.12346,0.1269,0.13034,0.13378,0.13722,0.14066,0.1441,0.14754,0.15098,0.15442,0.15779,0.16115,0.16451,0.16788,0.17124,0.1746,0.17797,0.18133,0.18469,0.18806,0.19295,0.19784,0.20274,0.20763,0.21252,0.21741,0.22231,0.2272,0.23209,0.23699,0.244,0.25102,0.25804,0.26506,0.27207,0.27909,0.28611,0.29313,0.30014,0.30716,0.31382,0.32048,0.32714,0.3338,0.34046,0.34711,0.35377,0.36043,0.36709,0.37375,0.38148,0.38921,0.39694,0.40468,0.41241,0.42014,0.42787];
+const LR=[0.000411,0.00356,0.006709,0.009858,0.013007,0.016156,0.019305,0.022454,0.025603,0.028752,0.031901,0.03505,0.038199,0.041348,0.044497,0.047646,0.050795,0.053944,0.057093,0.060242,0.063391,0.069015,0.074639,0.080263,0.085887,0.091511,0.097135,0.10276,0.108384,0.114008,0.119632,0.131495,0.143358,0.155222,0.167085,0.178948,0.190812,0.202675,0.214539,0.226402,0.238265,0.258837,0.279409,0.299981,0.320553,0.341125,0.361697,0.382268,0.40284,0.423412,0.443984,0.488356,0.532728,0.5771,0.621473,0.665845,0.710217,0.754589,0.798961,0.843333,0.887705,0.964156,1.040606,1.117057,1.193507,1.269958,1.346408,1.422858,1.499309,1.575759,1.65221,1.808662,1.965113,2.121565,2.278017,2.434468,2.59092,2.747372,2.903824,3.060275,3.216727,3.504346,3.791965,4.079584,4.367203,4.654822,4.942441,5.23006,5.517679,5.805298,6.092917,6.706867,7.320817,7.934767,8.548717,9.162666,9.776616,10.390566,11.004516,11.618466,12.232416,13.054164,13.875912,14.69766,15.519409,16.341157,17.162905,17.984653,18.806401,19.62815,20.449898,23.069631,25.689364,28.309098,30.928831,33.548564,36.168297,38.788031,41.407764,44.027497,46.64723,49.266964,51.886697,54.50643,57.126163,59.745897,62.36563,64.985363], LD=[0.0,0.0641,0.0592,0.0543,0.0494,0.0445,0.0396,0.0347,0.0298,0.0249,0.02,0.0183,0.0166,0.0149,0.0132,0.0115,0.0098,0.0081,0.0064,0.0047,0.003,0.0075,0.012,0.0165,0.021,0.0255,0.03,0.0345,0.039,0.0435,0.048,0.0532,0.0584,0.0636,0.0688,0.074,0.0792,0.0844,0.0896,0.0948,0.1,0.1046,0.1092,0.1138,0.1184,0.123,0.1276,0.1322,0.1368,0.1414,0.146,0.161,0.176,0.191,0.206,0.221,0.236,0.251,0.266,0.281,0.296,0.3685,0.441,0.5135,0.586,0.6585,0.731,0.8035,0.876,0.9485,1.021,1.0364,1.0518,1.0672,1.0826,1.098,1.1134,1.1288,1.1442,1.1596,1.175,1.2898,1.4046,1.5194,1.6342,1.749,1.8638,1.9786,2.0934,2.2082,2.323,2.5385,2.754,2.9695,3.185,3.4005,3.616,3.8315,4.047,4.2625,4.478,5.0925,5.707,6.3215,6.936,7.5505,8.165,8.7795,9.394,10.0085,10.623,11.7993,12.9756,14.1519,15.3282,16.5045,17.6808,18.8571,20.0334,21.2097,22.386,23.986286,25.586571,27.186857,28.787143,30.387429,31.987714,33.588], PR=[0.0,0.002994,0.005988,0.008982,0.011976,0.01497,0.017964,0.020958,0.023952,0.026946,0.02994,0.032223,0.034506,0.036789,0.039072,0.041355,0.043638,0.045921,0.048204,0.050487,0.05277,0.056668,0.060565,0.064462,0.06836,0.072257,0.076154,0.080051,0.083949,0.087846,0.091743,0.098255,0.104767,0.111279,0.117791,0.124303,0.130815,0.137327,0.143839,0.150351,0.156863,0.168424,0.179986,0.191548,0.203109,0.214671,0.226233,0.237795,0.249356,0.260918,0.27248,0.298329,0.324178,0.350028,0.375877,0.401727,0.427576,0.453425,0.479275,0.505124,0.530973,0.561608,0.592243,0.622878,0.653512,0.684147,0.714782,0.745416,0.776051,0.806686,0.837321,0.90665,0.975979,1.045308,1.114637,1.183966,1.253296,1.322625,1.391954,1.461283,1.530612,1.645408,1.760204,1.875,1.989796,2.104592,2.219388,2.334184,2.44898,2.563776,2.678571,2.828571,2.978571,3.128571,3.278571,3.428571,3.68681,3.945048,4.203287,4.461525,4.719764,5.009744,5.299725,5.589705,5.879685,6.169666,6.497294,6.824923,7.152551,7.480179,7.807808,8.272163,8.736519,9.200874,9.665229,10.129585,10.59394,11.058296,11.522651,11.987006,12.451362,13.591026,14.73069,15.870354,17.010017,18.149681,19.289345,20.429009], CR=[0.0,0.00484,0.005965,0.007091,0.008216,0.009342,0.010468,0.011593,0.012719,0.013844,0.01497,0.016096,0.017221,0.018347,0.019472,0.020598,0.021724,0.022849,0.023975,0.0251,0.026226,0.0281,0.029974,0.031847,0.033721,0.035595,0.037469,0.039343,0.041216,0.04309,0.044964,0.048685,0.052405,0.056126,0.059846,0.063567,0.067287,0.071008,0.074728,0.078449,0.082169,0.087429,0.09269,0.09795,0.10321,0.10847,0.11373,0.11899,0.124251,0.129511,0.134771,0.145275,0.155778,0.166282,0.176786,0.18729,0.197793,0.208297,0.218801,0.229304,0.239808,0.257774,0.275739,0.293705,0.31167,0.329636,0.347601,0.365567,0.383532,0.401498,0.419463,0.455217,0.490971,0.526724,0.562478,0.598232,0.633986,0.669739,0.705493,0.741247,0.777001,0.835664,0.894328,0.952991,1.011655,1.070319,1.128982,1.187646,1.246309,1.304973,1.363636,1.441942,1.520247,1.598553,1.676858,1.755163,1.833469,1.911774,1.99008,2.068385,2.146691,2.355053,2.563416,2.771779,2.980141,3.188504,3.396867,3.605229,3.813592,4.021955,4.230317,4.530177,4.830037,5.129897,5.429757,5.729616,6.029476,6.329336,6.629196,6.929056,7.228916,7.661415,8.093914,8.526413,8.958913,9.391412,9.823911,10.25641], DY=[0.0,0.187,0.192889,0.198778,0.204667,0.210556,0.216444,0.222333,0.228222,0.234111,0.24,0.2443,0.2486,0.2529,0.2572,0.2615,0.2658,0.2701,0.2744,0.2787,0.283,0.2883,0.2936,0.2989,0.3042,0.3095,0.3148,0.3201,0.3254,0.3307,0.336,0.3413,0.3466,0.3519,0.3572,0.3625,0.3678,0.3731,0.3784,0.3837,0.389,0.3943,0.3996,0.4049,0.4102,0.4155,0.4208,0.4261,0.4314,0.4367,0.442,0.4476,0.4532,0.4588,0.4644,0.47,0.4756,0.4812,0.4868,0.4924,0.498,0.504,0.51,0.516,0.522,0.528,0.534,0.54,0.546,0.552,0.558,0.5647,0.5714,0.5781,0.5848,0.5915,0.5982,0.6049,0.6116,0.6183,0.625,0.6318,0.6386,0.6454,0.6522,0.659,0.6658,0.6726,0.6794,0.6862,0.693,0.7004,0.7078,0.7152,0.7226,0.73,0.7374,0.7448,0.7522,0.7596,0.767,0.7744,0.7818,0.7892,0.7966,0.804,0.8114,0.8188,0.8262,0.8336,0.841,0.8474,0.8538,0.8602,0.8666,0.873,0.8794,0.8858,0.8922,0.8986,0.905,0.918571,0.932143,0.945714,0.959286,0.972857,0.986429,1.0], KU=[0.0,0.012,0.044,0.06,0.0888,0.12,0.16,0.208,0.272,0.332,0.4,0.48,0.56,0.728,0.964,1.0], KL=[0.0,0.232,0.328,0.392,0.468,0.564,0.62,0.712,0.772,0.792,0.852,0.9,0.924,0.976,1.0,1.0];
+
+// JUNE-21と同じフィルター: moogvcf(4段ラダー) → reson(共振) を、Csoundの計算式のまま書いたもの。
+// 係数はJUNE-21と同じく10サンプルごとに更新します（ksmps=10）
+function vcfCore(sr){
+  const s=new Float64Array(10), TP=2*Math.PI/sr; let cnt=0, kp=0, pp=1, c1=1, c2=0, c3=0, useR=false;
+  return (x,p,kx2,res)=>{
+    if(cnt--<=0){
+      cnt=9; const fc=Math.min(10000,Math.max(20,100*Math.pow(2,p/12-3.2)*kx2)), fcon=2*fc/sr;
+      kp=3.6*fcon-1.6*fcon*fcon-1; pp=(kp+1)*.5; useR=res>0;
+      if(useR){ const bw=fc*8/res; c3=Math.exp(-bw*TP); const c3p1=c3+1; c2=4*c3*Math.cos(1.25*fc*TP)/c3p1; c1=Math.sqrt((c3p1*c3p1-c2*c2)*(1-c3)/c3p1); }
+    }
+    const a=s[1], b=s[2], c=s[3], d=s[4];
+    const y1=(x+s[0])*pp-kp*a, y2=(y1+a)*pp-kp*b, y3=(y2+b)*pp-kp*c;
+    let y4=(y3+c)*pp-kp*d; y4=y4-y4*y4*y4/6;
+    s[0]=x; s[1]=y1; s[2]=y2; s[3]=y3; s[4]=y4;
+    let r=y4;
+    if(useR){ r=c1*y4+c2*s[8]-c3*s[9]; s[9]=s[8]; s[8]=r; }
+    if(r!==r){ r=0; s.fill(0); }
+    return r;
+  };
+}
+// AudioWorklet版（使えるブラウザではこちら）
+function vcfProc(){
+  class JVcf extends AudioWorkletProcessor{
+    static get parameterDescriptors(){ return [
+      {name:'pts',defaultValue:80,automationRate:'a-rate'},      // FREQ + LFO + ENV（実機の「点」単位。12点=1オクターブ）
+      {name:'kx2',defaultValue:1,automationRate:'k-rate'},       // キーフォロー倍率
+      {name:'res',defaultValue:0,automationRate:'k-rate'}];}     // RES 0〜127
+    constructor(){ super(); this.f=vcfCore(sampleRate); }
+    process(inp,out,pr){
+      const i=inp[0][0], o=out[0][0]; if(!o) return true;
+      const pts=pr.pts, k=pr.kx2[0], r=pr.res[0];
+      for(let n=0;n<o.length;n++) o[n]=this.f(i?i[n]:0,pts.length>1?pts[n]:pts[0],k,r);
+      return true;
+    }
+  }
+  registerProcessor('junovcf',JVcf);
+}
+
+let C, hpfIn, hpfPk, hpfA, hpfB, lfo, pwl, wetL, wetR, master, NB, PW1, PW2, ready=false, WK=false;
+const V=[], pend={};
+const mode=k=>S[k];                                      // 0=NORM/ENV 1=INV/GATE 2=D-NORM/ENV-D 3=D-INV/DYN/GATE-D
+function pulseWave(d){                                   // 幅dのパルス波を、倍音の足し算で作る
+  const N=64, re=new Float32Array(N), im=new Float32Array(N);
+  for(let n=1;n<N;n++){const a=2/(n*Math.PI), s=Math.sin(n*Math.PI*d); re[n]=a*s*Math.cos(n*Math.PI*d); im[n]=a*s*s;}
+  return C.createPeriodicWave(re,im);
+}
+function init(){
+  if(C){ C.resume(); return; }
+  C=new (window.AudioContext||window.webkitAudioContext)();
+  NB=C.createBuffer(1,C.sampleRate*2,C.sampleRate);
+  const nd=NB.getChannelData(0); for(let i=0;i<nd.length;i++) nd[i]=Math.random()*2-1;
+  lfo=C.createOscillator(); lfo.type='triangle'; lfo.start();
+  pwl=C.createOscillator(); pwl.type='triangle'; pwl.start();
+  PW1=pulseWave(.5); PW2=pulseWave(.25);
+  // HPF: 0=106Hz付近を持ち上げ 1=素通し 2=124Hz 3=220Hz（JUNE-21と同じ）
+  hpfPk=C.createBiquadFilter(); hpfPk.type='peaking'; hpfPk.frequency.value=106; hpfPk.Q.value=.7071;
+  hpfA=C.createBiquadFilter(); hpfB=C.createBiquadFilter(); hpfA.type=hpfB.type='highpass'; hpfA.Q.value=.54; hpfB.Q.value=1.31;
+  hpfPk.connect(hpfA); hpfA.connect(hpfB); hpfIn=hpfPk;
+  const merger=C.createChannelMerger(2), dry=C.createGain(); dry.gain.value=.7;
+  const dL=C.createDelay(), dR=C.createDelay(); dL.delayTime.value=dR.delayTime.value=.0035;
+  const cl=C.createOscillator(); cl.type='triangle'; cl.start(); window.chLfo=cl;
+  const gl=C.createGain(), gr=C.createGain(); gl.gain.value=.0016; gr.gain.value=-.0016;
+  cl.connect(gl); cl.connect(gr); gl.connect(dL.delayTime); gr.connect(dR.delayTime);
+  wetL=C.createGain(); wetR=C.createGain();
+  hpfB.connect(dry); dry.connect(merger,0,0); dry.connect(merger,0,1);
+  hpfB.connect(dL); dL.connect(wetL); wetL.connect(merger,0,0);
+  hpfB.connect(dR); dR.connect(wetR); wetR.connect(merger,0,1);
+  const comp=C.createDynamicsCompressor(); master=C.createGain();
+  merger.connect(comp); comp.connect(master); master.connect(C.destination);
+  apply();
+  const go=()=>{ if(ready) return; ready=true; const p={...pend}; Object.keys(pend).forEach(k=>delete pend[k]); Object.keys(p).forEach(n=>noteOn(+n,p[n])); };
+  try{
+    const url=URL.createObjectURL(new Blob([vcfCore.toString()+';('+vcfProc.toString()+')()'],{type:'text/javascript'}));
+    C.audioWorklet.addModule(url).then(()=>{ WK=true; go(); }).catch(()=>go());
+    setTimeout(go,1500);                                   // 返事がなくても、通常方式で鳴らし始める
+  }catch(e){ go(); }
+}
+function apply(){
+  if(!C) return;
+  lfo.frequency.value=LR[S.lforate]; pwl.frequency.value=PR[S.pwmrate]; chLfo.frequency.value=CR[Math.min(127,S.crs)];
+  hpfPk.gain.value=S.hpf===0?6.02:0; hpfA.frequency.value=hpfB.frequency.value=S.hpf===2?124:S.hpf===3?220:10;
+  wetL.gain.value=wetR.gain.value=S.chorus?.7:0; master.gain.value=1;
+  V.forEach(setStatic);
+}
+function setStatic(v){                         // つまみの値を、鳴っている声に反映
+  const kc=440*Math.pow(2,(v.note-69)/12), f=kc*8/Math.pow(2,S.dcorng+2);
+  v.fm.forEach(([o,m])=>o.frequency.value=f*m);
+  if(v.gs) v.gs.gain.value=.35;
+  if(v.gp) v.gp.gain.value=S.pulse===3?.15:.3;
+  if(v.gb) v.gb.gain.value=.35*Math.pow(2,S.sublevl)/8;
+  if(v.gn) v.gn.gain.value=S.noislvl*.06;
+  if(v.pd){ const pw=S.pwpwm/127, st=S.pwmrate===0;      // 幅 = 0.5 - LFO*0.49/127（実機の式）
+    v.pd.delayTime.value=(st?.5-pw*.49:.5+.245*pw)/f; v.pwD.gain.value=st?0:.245*pw/f; }
+  // フィルター（JUNE-21の式）: 点 = FREQ + LFO*量/4 + ENV*量/127、キーフォローはC4を中心に上下で別カーブ
+  const vm=mode('vcfenv'), dm=mode('dcoenv'), d=S.vcfenvd;
+  v.pts.value=S.vcffreq+(vm===3?v.vel/220*d:0);
+  v.eg.gain.value=vm===3?0:(vm===1?-1:1)*d*(vm===2?v.vel:1);
+  v.cg.gain.value=S.vcflfo/4;
+  const kf=S.vcfkybd; v.kx2.value=((kc>261.63?KU[kf]:KL[kf])*(kc-261.63)+261.63)/261.63;
+  v.res.value=S.vcfreso;
+  v.dg.gain.value=(dm%2?-150:1200)*S.dcoenvd/127*(dm>=2?v.vel:1);
+  v.pg.gain.value=1200*Math.log2(1+LV[S.dcolfo]/2);
+  v.vg.gain.value=S.vcalevl/127*(mode('vcaenv')>=2?DY[Math.round(v.vel*127)]:1);
+}
+
+// ============ 4. 1音ぶんの声を作る・止める ============
+function noteOn(note,vel=1){
+  init();
+  if(!ready){ pend[note]=vel; return null; }               // フィルター部の準備ができるまで、少しだけ待つ
+  const same=V.find(v=>v.note===note&&!v.rel); if(same) release(same,.02);
+  const live=V.filter(v=>!v.rel); if(live.length>=6) release(live[0],.02);
+  const v={note,vel,rel:false,fm:[],gate:mode('vcaenv')%2===1}, G=()=>C.createGain(), t=C.currentTime;
+  const O=(ty,m)=>{ const o=C.createOscillator(); if(ty) o.type=ty; v.fm.push([o,m]); return o; };
+  if(WK){                                                  // AudioWorklet方式
+    v.fil=new AudioWorkletNode(C,'junovcf',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
+    v.pts=v.fil.parameters.get('pts'); v.kx2=v.fil.parameters.get('kx2'); v.res=v.fil.parameters.get('res'); v.fin=v.fout=v.fil;
+  }else{                                                   // 通常方式（ScriptProcessor）: 音と「点」の信号を2チャンネルで受ける
+    const core=vcfCore(C.sampleRate), mg=C.createChannelMerger(2), sp=C.createScriptProcessor(512,2,1), pn=C.createConstantSource();
+    v.fin=G(); v.fin.connect(mg,0,0); pn.connect(mg,0,1); pn.start(); v.pn=pn; v.pts=pn.offset; v.kx2={value:1}; v.res={value:0};
+    sp.onaudioprocess=e=>{ const a=e.inputBuffer.getChannelData(0), p=e.inputBuffer.getChannelData(1), o=e.outputBuffer.getChannelData(0);
+      for(let i=0;i<o.length;i++) o[i]=core(a[i],p[i],v.kx2.value,v.res.value); };
+    mg.connect(sp); v.sp=sp; v.fout=sp;
+  }
+  v.amp=G(); v.fout.connect(v.amp); v.amp.connect(hpfIn);
+  v.lg=G(); lfo.connect(v.lg); v.pg=G(); v.cg=G(); v.lg.connect(v.pg); v.lg.connect(v.cg); v.cg.connect(v.pts);
+  v.env=C.createConstantSource(); v.eg=G(); v.dg=G(); v.vg=G();
+  v.env.connect(v.eg); v.eg.connect(v.pts); v.env.connect(v.dg); v.env.connect(v.vg);
+  // ノコギリ波 1〜5（2〜5は波を細かく区切った形）
+  if(S.saw){
+    let n=O('sawtooth',1);
+    ({2:[2],3:[2],4:[8],5:[2,8]}[S.saw]||[]).forEach(m=>{ const g=G(), q=O('square',m), qg=G(); g.gain.value=.5; qg.gain.value=.5; q.connect(qg); qg.connect(g.gain); n.connect(g); n=g; });
+    v.gs=G(); n.connect(v.gs); v.gs.connect(v.fin);
+  }
+  // パルス波: 1=矩形 2=25% 3=PWM（ノコギリ波を少しずらして引き算）
+  if(S.pulse===1||S.pulse===2){ const o=O(null,1); o.setPeriodicWave(S.pulse===1?PW1:PW2); v.gp=G(); o.connect(v.gp); v.gp.connect(v.fin); }
+  else if(S.pulse===3){
+    const o=O('sawtooth',1), pd=C.createDelay(1), ng=G(), mg=G(); ng.gain.value=-1;
+    o.connect(mg); o.connect(pd); pd.connect(ng); ng.connect(mg); v.gp=G(); mg.connect(v.gp); v.gp.connect(v.fin);
+    v.pd=pd; v.pwD=G(); pwl.connect(v.pwD); v.pwD.connect(pd.delayTime);
+  }
+  if(S.sublevl){ const o=O(null,S.sub>=4?.25:.5); o.setPeriodicWave((S.sub===1||S.sub===5)?PW2:PW1); v.gb=G(); o.connect(v.gb); v.gb.connect(v.fin); }
+  if(S.noislvl){ v.nz=C.createBufferSource(); v.nz.buffer=NB; v.nz.loop=true; v.gn=G(); v.nz.connect(v.gn); v.gn.connect(v.fin); }
+  v.fm.forEach(([o])=>{ v.pg.connect(o.detune); v.dg.connect(o.detune); });
+  setStatic(v);
+  // LFO DELAY: 表の秒数ぶん待ってから、効き始める（表の値が10より大きいと1秒かけてじわっと）
+  const lg=v.lg.gain; lg.setValueAtTime(S.lfodely?0:1,t);
+  if(S.lfodely){ const dl=LD[S.lfodely]; lg.setValueAtTime(0,t+dl); lg.linearRampToValueAtTime(1,t+dl+(S.lfodely>10?1:.001)); }
+  // 4段エンベロープ: 0→L1(T1) → L2(T2) → L3(T3) 。L1がL2より低いと、T1とT3の表が変わる
+  const up=S.envl1<=S.envl2, e=v.env.offset, t1=up?T1[Math.round(S.envt1*S.envl1/127)]:T1[S.envt1], t2=T1[S.envt2], t3=(up?T4:T3)[S.envt3];
+  e.setValueAtTime(0,t); e.linearRampToValueAtTime(S.envl1/127,t+t1); e.linearRampToValueAtTime(S.envl2/127,t+t1+t2); e.setTargetAtTime(S.envl3/127,t+t1+t2,t3/3);
+  // VCA: ENVならエンベロープの形、GATEなら鍵盤を押している間だけ
+  if(v.gate){ v.amp.gain.setValueAtTime(0,t); v.amp.gain.linearRampToValueAtTime(v.vg.gain.value,t+.003); v.vg.disconnect(); }
+  else{ v.amp.gain.value=0; v.vg.connect(v.amp.gain); }
+  v.fm.forEach(([o])=>o.start()); if(v.nz) v.nz.start(); v.env.start();
+  V.push(v); return v;
+}
+function release(v,R){
+  if(!v||v.rel) return; v.rel=true;
+  const t=C.currentTime; R=R||T4[S.envt4];
+  const e=v.env.offset, cur=e.value; e.cancelScheduledValues(t); e.setValueAtTime(cur,t); e.setTargetAtTime(0,t,R/3);
+  if(v.gate){ const g=v.amp.gain, c=g.value; g.cancelScheduledValues(t); g.setValueAtTime(c,t); g.setTargetAtTime(0,t,.017); }
+  const end=t+Math.min(R,8)*1.3+.05; [...v.fm.map(a=>a[0]),v.env,v.nz].filter(Boolean).forEach(o=>o.stop(end));
+  v.env.onended=()=>{ try{ lfo.disconnect(v.lg); if(v.pwD) pwl.disconnect(v.pwD); v.amp.disconnect(); v.fout.disconnect(); if(v.sp) v.sp.onaudioprocess=null; if(v.pn) v.pn.stop(); }catch(x){} V.splice(V.indexOf(v),1); };
+}
+const noteOff=n=>{ delete pend[n]; const v=V.find(v=>v.note===n&&!v.rel); if(v) release(v); };
+
+// ============ 5. 画面の鍵盤・パソコンのキー・MIDIキーボード ============
+const LOW=48, HIGH=83, kb=document.getElementById('kb'), keyEl={};
+const isBlack=n=>[1,3,6,8,10].includes(n%12);
+let wi=0; const whites=[]; for(let n=LOW;n<=HIGH;n++) if(!isBlack(n)) whites.push(n);
+const ww=100/whites.length;
+for(let n=LOW;n<=HIGH;n++){
+  const d=document.createElement('div');
+  if(isBlack(n)){ d.className='b'; d.style.left=(wi*ww-ww*.3)+'%'; d.style.width=(ww*.6)+'%'; }
+  else{ d.className='w'; d.style.left=(wi*ww)+'%'; d.style.width=ww+'%'; wi++; }
+  d.dataset.n=n; keyEl[n]=d; kb.appendChild(d);
+}
+const ptr={};                                  // マウス/タッチ → 押している音
+kb.addEventListener('pointerdown',e=>{ const n=+e.target.dataset.n; if(!n) return; e.preventDefault(); ptr[e.pointerId]=n; keyEl[n].classList.add('on'); noteOn(n); });
+const up=e=>{ const n=ptr[e.pointerId]; if(n){ keyEl[n].classList.remove('on'); noteOff(n); delete ptr[e.pointerId]; } };
+addEventListener('pointerup',up); addEventListener('pointercancel',up);
+
+let base=60; const KEYS=['a','w','s','e','d','f','t','g','y','h','u','j','k','o','l','p',';'], held={};
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const showBase=()=>document.getElementById('base').textContent=NAMES[base%12]+(Math.floor(base/12)-1);
+showBase();
+const shift=d=>{ base=Math.min(84,Math.max(24,base+d*12)); showBase(); };
+document.getElementById('dn').onclick=()=>shift(-1); document.getElementById('up').onclick=()=>shift(1);
+addEventListener('keydown',e=>{
+  if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||e.target.type==='text') return;
+  const k=e.key.toLowerCase();
+  if(k==='z') return shift(-1); if(k==='x') return shift(1);
+  const i=KEYS.indexOf(k); if(i<0||held[k]) return;
+  const n=base+i; held[k]=n; if(keyEl[n]) keyEl[n].classList.add('on'); noteOn(n);
+});
+addEventListener('keyup',e=>{ const k=e.key.toLowerCase(), n=held[k]; if(n==null) return; delete held[k]; if(keyEl[n]) keyEl[n].classList.remove('on'); noteOff(n); });
+
+if(navigator.requestMIDIAccess) navigator.requestMIDIAccess().then(m=>m.inputs.forEach(inp=>inp.onmidimessage=ev=>{
+  const [s,n,v]=ev.data, c=s&240;
+  if(c===144&&v>0){ if(keyEl[n]) keyEl[n].classList.add('on'); noteOn(n,v/127); }
+  else if(c===128||c===144){ if(keyEl[n]) keyEl[n].classList.remove('on'); noteOff(n); }
+})).catch(()=>{});
+
+// ============ 6. syx音色バンク（Juno-1/2・alpha JUNOの形式） ============
+// 1音 = 32バイト。syxの中では1バイトを「下4ビット→上4ビット」の2つに分けて送ります。
+// ---pure-start
+const CH='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -';
+const SW={chorus:[4],dcoenv:[5,6],vcfenv:[7,8],vcaenv:[9,10],sub:[11,12,13],saw:[14,15,16],pulse:[17,18],hpf:[19,20],dcorng:[21,22],sublevl:[23,24],noislvl:[25,26]};
+const B7={dcolfo:3,dcoenvd:4,pwpwm:5,pwmrate:6,vcffreq:7,vcfreso:8,vcfenvd:9,vcflfo:10,vcalevl:11,lforate:12,lfodely:13,envt1:14,envl1:15,envt2:16,envl2:17,envt3:18,envl3:19,envt4:20};
+const NB4={vcfkybd:[0,0],dcoaftr:[0,1],vcaaftr:[1,0],vcfaftr:[1,1],dcobnd:[2,0],envkybd:[2,1]};   // [何バイト目, 上4ビットか]
+const get=(r,k)=>{
+  if(SW[k]) return SW[k].reduce((a,i)=>a<<1|(r[i]>>7),0);
+  if(k in B7) return r[B7[k]]&127;
+  if(k==='crs') return [27,28,29,30].reduce((a,i,j)=>a|((r[i]>>6&3)<<(2*j)),0);
+  const [b,h]=NB4[k]; return h?r[b]>>4:r[b]&15;
+};
+const put=(r,k,v)=>{
+  if(SW[k]){ const L=SW[k]; L.forEach((i,j)=>{ r[i]=(r[i]&127)|(((v>>(L.length-1-j))&1)<<7); }); }
+  else if(k in B7){ const i=B7[k]; r[i]=(r[i]&128)|(v&127); }
+  else if(k==='crs'){ [27,28,29,30].forEach((i,j)=>{ r[i]=(r[i]&63)|(((v>>(2*j))&3)<<6); }); }
+  else{ const [b,h]=NB4[k]; r[b]=h?(r[b]&15)|(v<<4):(r[b]&240)|v; }
+};
+const nameOf=r=>[...Array(10)].map((_,i)=>CH[r[21+i]&63]).join('');
+const setName=(r,s)=>{ s=(s+'          ').slice(0,10); for(let i=0;i<10;i++){ let c=CH.indexOf(s[i]); if(c<0)c=62; r[21+i]=(r[21+i]&192)|c; } };
+const blank=()=>{ const r=new Uint8Array(32); setName(r,'J-21 Empty'); return r; };
+
+// 音色 → つまみの値。つまみは音色データの項目そのもの（0〜127などの整数）なので、読み書きで形が変わりません
+function toS(r){ const o={}; Object.keys(SPEC).forEach(k=>o[k]=get(r,k)); return o; }
+// 動かしたつまみだけを音色データに書き戻す（触っていない所は元のまま）
+function writeBack(r,base,S){
+  Object.keys(SPEC).forEach(k=>{ if(Math.abs(S[k]-base[k])>1e-6){ const sp=SPEC[k]; put(r,k,Math.max(0,Math.min(sp.sel?sp.sel.length-1:sp.max,Math.round(S[k])))); } });
+}
+// syxファイル ⇔ 音色。1メッセージ=4音（266バイト）、64音ならそれが16個。
+function parseSyx(u,fname){
+  const out=[], aj=[]; let i=0;
+  while(i<u.length){
+    if(u[i]!==0xF0){ i++; continue; }
+    let j=i+1; while(j<u.length&&u[j]!==0xF7) j++;
+    const m=u.subarray(i,j+1);
+    if(m.length===266&&m[1]===0x41&&m[2]===0x37&&m[4]===0x23&&m[5]===0x20&&m[6]===0x01)
+      for(let t=0;t<4;t++){ const r=new Uint8Array(32), o=9+t*64; for(let x=0;x<32;x++) r[x]=(m[o+2*x]&15)|((m[o+2*x+1]&15)<<4); out.push(r); }
+    else if(m.length===46&&m[1]===0x7D&&m[2]===0x41&&m[3]===0x4A&&m[4]===0x36){ const r=aj6ToRaw(m); r.aj6=true; out.push(r); aj.push(r); }
+    else if(m[1]===0x41&&m[2]===0x35&&m[4]===0x23&&m[5]===0x20&&m[6]===0x01&&(m.length===44||m.length===54)) out.push(aprToRaw(m));
+    i=j+1;
+  }
+  // AJ6の枠には名前がないので、ファイル名を使う（先頭の「01_」は順番用）。枠が複数なら「先頭7文字+番号」
+  aj.forEach((r,k)=>{ let b=[...(fname||'AJ6').replace(/\.syx$/i,'').replace(/^\d+_/,'').toUpperCase()].map(c=>CH.includes(c)?c:' ').join('');
+    setName(r,aj.length>1?b.slice(0,7).padEnd(7)+' '+String(k+1).padStart(2,'0'):b.slice(0,10)); });
+  return out;
+}
+function buildSyx(tones){
+  const out=[];
+  for(let g=0;g<tones.length/4;g++){
+    out.push(0xF0,0x41,0x37,0,0x23,0x20,1,0,(g*4)&127);
+    for(let t=0;t<4;t++){ const r=tones[g*4+t]; for(let x=0;x<32;x++) out.push(r[x]&15,r[x]>>4); }
+    out.push(0xF7);
+  }
+  return new Uint8Array(out);
+}
+// 単品のsyx（APR形式）: F0 41 35 0n 23 20 01 <36個の値> <名前10文字> F7（名前なしの44バイトもある）
+const APR=['dcoenv','vcfenv','vcaenv','pulse','saw','sub','dcorng','sublevl','noislvl','hpf','chorus','dcolfo','dcoenvd','dcoaftr','pwpwm','pwmrate','vcffreq','vcfreso','vcflfo','vcfenvd','vcfkybd','vcfaftr','vcalevl','vcaaftr','lforate','lfodely','envt1','envl1','envt2','envl2','envt3','envl3','envt4','envkybd','crs','dcobnd'];
+const APR8=[13,20,21,23,33];                       // 配線上は8倍で送る項目（アフタータッチ・キーフォロー）
+function aprToRaw(m){
+  const r=new Uint8Array(32), v=i=>m[7+i], vs=APR8.map(v), sc=(vs.some(x=>x>15)||vs.every(x=>x%8===0))?8:1;   // 8倍で送られた値は、必ず8の倍数
+  APR.forEach((k,i)=>put(r,k,APR8.includes(i)?Math.round(v(i)/sc):v(i)));
+  if(m.length>=54) for(let i=0;i<10;i++) r[21+i]=(r[21+i]&192)|(m[43+i]&63); else setName(r,'APR Tone');
+  return r;
+}
+function buildApr(r){
+  const o=[0xF0,0x41,0x35,0,0x23,0x20,1];
+  APR.forEach((k,i)=>o.push(APR8.includes(i)?get(r,k)*8:get(r,k)));
+  for(let i=0;i<10;i++) o.push(r[21+i]&63);
+  o.push(0xF7); return new Uint8Array(o);
+}
+// ---pure-end
+// ---- FM-1（skiff）のAJ6形式 → このアプリの音色（alpha Juno形式）への変換 ----
+// 形式: F0 7D 41 4A 36 <コーラス> <39個の値> F7 。値の並びと計算式は skiff の ajuno_syx/README.md と eng_ajuno.c のとおり。
+// AJ6はフィルター用(F)とアンプ用(A)の2つのエンベロープを持つが、alpha Juno形式は1つなので、アンプ用(A)を共通で使う。
+function aj6ToRaw(m){
+  const a=Array.from(m.subarray(6,45)), r=new Uint8Array(32), P=(k,v)=>put(r,k,v);
+  const cl=(x,lo,hi)=>Math.max(lo,Math.min(hi,Math.round(x)));
+  const near=(tab,x,from=0)=>{ let b=from,e=1e9; for(let i=from;i<tab.length;i++){ const d=Math.abs(Math.log((tab[i]+1e-4)/(x+1e-4))); if(d<e){e=d;b=i;} } return b; };
+  const [saw,pulse,pw,pwm,subw,subl,noise,range,hpf,cut,res,envamt,key,pol,vlfo,vdyn,rate,dly,vib]=a;
+  const sec=v=>.0015*Math.pow(2,v*12.9658/127), aT=a.slice(28,32), aL=a.slice(32,35);
+  P('saw',saw); P('pulse',pulse); P('sub',subw); P('hpf',hpf); P('dcorng',3-range);
+  P('sublevl',subl?cl(Math.log2(subl/127*.5*8),1,3):0); P('noislvl',noise?Math.max(1,cl(noise/127*3,0,3)):0);
+  P('vcffreq',cl((288+cut*1712/127)/16-4.95,0,127));                  // 遮断周波数が同じ高さになるように
+  P('vcfreso',res); P('vcfenvd',cl(envamt*96/127,0,127)); P('vcfkybd',cl(key/127*15,0,15));
+  P('vcfenv',pol?1:(vdyn>=32?2:0)); P('vcflfo',cl(vlfo*1.512,0,127));
+  const lfoHz=.1*Math.pow(2,rate*8.2288/127);
+  P('lforate',near(LR,lfoHz)); P('lfodely',dly?near(LD,dly/127*3,1):0);
+  P('dcolfo',vib?near(LV,2*(Math.pow(2,vib*24/127/16/12)-1),1):0);
+  if(pwm>0){ P('pwmrate',near(PR,lfoHz,1)); P('pwpwm',pwm); } else { P('pwmrate',0); P('pwpwm',pw); }
+  const up=aL[0]<=aL[1];
+  P('envl1',aL[0]); P('envl2',aL[1]); P('envl3',aL[2]);
+  P('envt1',near(T1,sec(aT[0]))); P('envt2',near(T1,sec(aT[1]))); P('envt3',near(up?T4:T3,sec(aT[2]))); P('envt4',near(T4,sec(aT[3])));
+  P('envkybd',cl(a[35]/127*15,0,15));
+  P('vcaenv',(a[36]?1:0)+(a[38]>=32?2:0)); P('vcalevl',a[36]?a[37]:127);
+  P('chorus',m[5]>0?1:0); P('crs',30);
+  setName(r,'AJ6 Sound'); return r;
+}
+
+
+// ---- 画面 ----
+const $id=i=>document.getElementById(i), lab=i=>((i>>3)+1)+''+((i&7)+1);
+let lib=[], my=Array.from({length:64},blank), selL=-1, selM=0, curRaw=blank(), tbase=toS(curRaw);
+const msg=t=>$id('msg').textContent=t;
+function setUI(k){
+  const e=panel.querySelector('[data-k='+k+']'), sp=SPEC[k]; if(!e) return;
+  if(sp.sel) e.value=S[k]; else{ e.value=Math.round(toPos(sp,S[k])*1000); e.nextElementSibling.textContent=fmt(S[k],sp.u); }
+}
+function loadPatch(r){                                  // 音色をつまみに反映して、試し音を鳴らす
+  curRaw=r.slice(); const b=toS(r);
+  Object.keys(b).forEach(k=>{ const sp=SPEC[k]; S[k]=sp.sel?b[k]:Math.max(sp.min,Math.min(sp.max,b[k])); setUI(k); });
+  tbase={...S}; apply();
+  noteOn(60); setTimeout(()=>noteOff(60),500);
+}
+const current=()=>{ const r=curRaw.slice(); writeBack(r,tbase,S); return r; };    // つまみの編集を含んだ音色
+function render(){
+  const row=(r,i,on,t)=>'<div class="r'+(on?' on':'')+'" data-i="'+i+'" data-t="'+t+'" draggable="true"><i>'+lab(i)+'</i>'+nameOf(r)+'</div>';
+  $id('lib').innerHTML=lib.length?lib.map((r,i)=>row(r,i,i===selL,'L')).join(''):'<p class="dim" style="padding:8px">「syxを開く」でFACTORYA.SYXなどを選ぶと、ここに並びます。</p>';
+  $id('my').innerHTML=my.map((r,i)=>row(r,i,i===selM,'M')).join('');
+  $id('nm').value=nameOf(my[selM]).trimEnd();
+}
+const swap=(i,j)=>{ [my[i],my[j]]=[my[j],my[i]]; };
+$id('bk').addEventListener('click',e=>{
+  const r=e.target.closest('.r'); if(!r) return; const i=+r.dataset.i;
+  if(r.dataset.t==='L'){ selL=i; loadPatch(lib[i]); } else { selM=i; loadPatch(my[i]); }
+  render();
+});
+let drag=null;                                           // ドラッグ＆ドロップ: マイバンク内は入れ替え、左からは複写
+$id('bk').addEventListener('dragstart',e=>{ const r=e.target.closest('.r'); if(r) drag={t:r.dataset.t,i:+r.dataset.i}; });
+$id('bk').addEventListener('dragover',e=>{ if(e.target.closest('#my .r')) e.preventDefault(); });
+$id('bk').addEventListener('drop',e=>{
+  const r=e.target.closest('#my .r'); if(!r||!drag) return; e.preventDefault(); const j=+r.dataset.i;
+  if(drag.t==='M') swap(drag.i,j); else my[j]=lib[drag.i].slice();
+  selM=j; drag=null; render();
+});
+$id('open').onclick=()=>$id('f').click();
+$id('f').onchange=async e=>{
+  const all=[]; for(const f of e.target.files) all.push(...parseSyx(new Uint8Array(await f.arrayBuffer()),f.name));
+  e.target.value='';
+  if(!all.length){ msg('音色データが見つかりませんでした（Juno-1/2・alpha JUNO形式のsyxを選んでください）'); return; }
+  lib=all; selL=-1; msg(all.length+'音を読み込みました'+(all.some(r=>r.aj6)?'（AJ6形式はalpha Juno形式に変換。エンベロープはアンプ用を共通で使用）':'')); render();
+};
+const save=(u8,name)=>{ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([u8],{type:'application/octet-stream'})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); };
+$id('ob').onclick=()=>save(buildSyx(my),'june21-mybank.syx');
+$id('o1').onclick=()=>{ const r=current(); save(buildApr(r),(nameOf(r).trim()||'tone')+'.syx'); };
+$id('up2').onclick=()=>{ if(selM>0){ swap(selM,selM-1); selM--; render(); } };
+$id('dn2').onclick=()=>{ if(selM<63){ swap(selM,selM+1); selM++; render(); } };
+$id('rn').onclick=()=>{ setName(my[selM],$id('nm').value); render(); msg('名前を変更しました'); };
+$id('cp').onclick=()=>{ if(selL<0){ msg('左の一覧から音色を選んでください'); return; } my[selM]=lib[selL].slice(); render(); msg(lab(selL)+' を '+lab(selM)+' にコピーしました'); };
+$id('sv').onclick=()=>{ my[selM]=current(); curRaw=my[selM].slice(); tbase={...S}; render(); msg('いまの音を '+lab(selM)+' に保存しました'); };
+$id('cl').onclick=()=>{ my[selM]=blank(); render(); };
+render();
+</script>
+</body>
+</html>
