@@ -1,5 +1,5 @@
 // syx（音色ファイル）の読み書き。画面にも音にも依存しない。june-21-mini.html の parseSyx / buildSyx / APR / AJ6 と同じ処理。
-// 音色 = 32バイト（alpha Juno 形式）。 1メッセージ=4音（266バイト）、単品は APR 形式、FM-1 の AJ6 形式も読める。
+// 音色 = 32バイト（alpha Juno 形式）。 1メッセージ=4音（266バイト）、単品は APR 形式、FM-1 の AJ6 形式（新旧2種類）も読める。
 #pragma once
 #include <array>
 #include <cctype>
@@ -77,6 +77,21 @@ inline std::vector<uint8_t> buildSyx(const std::vector<Tone>& tones) {
     }
     return out;
 }
+// ---- 新しい AJ6 形式（38バイト: F0 7D 41 4A 36 <32個の値> F7）→ alpha Juno 形式 ----
+// 値の並びは skiff の ajuno_syx/README.md のとおり。つまみの形が同じものは、値をそのまま入れる。
+// 違うのは KEY FLW（0〜127 → 0〜15）だけ。PORTA はこのプラグインに無いので捨てる。
+inline Tone aj6v2ToTone(const uint8_t* m) {
+    Tone t; t.aj6 = true; int a[32]; for (int i = 0; i < 32; ++i) a[i] = m[5 + i] & 127;
+    auto P = [&](const char* k, int v) { putK(t.r, k, v); };
+    P("dcorng", a[0]); P("saw", a[1]); P("pulse", a[2]); P("sub", a[3]); P("sublevl", a[4]); P("noislvl", a[5]);
+    P("pwpwm", a[6]); P("pwmrate", a[7]); P("dcoenvd", a[8]); P("dcoenv", a[9]);   // a[10] = PORTA（捨てる）
+    P("hpf", a[11]); P("vcffreq", a[12]); P("vcfreso", a[13]); P("vcfenvd", a[14]); P("vcfenv", a[15]);
+    P("vcfkybd", std::max(0, std::min(15, (int) std::lround(a[16] / 127.0 * 15))));
+    P("lforate", a[17]); P("lfodely", a[18]); P("dcolfo", a[19]); P("vcflfo", a[20]);
+    P("envt1", a[21]); P("envl1", a[22]); P("envt2", a[23]); P("envl2", a[24]); P("envt3", a[25]); P("envl3", a[26]); P("envt4", a[27]);
+    P("vcalevl", a[28]); P("vcaenv", a[29]); P("chorus", a[30]); P("crs", a[31]);
+    t.setName("AJ6 Sound"); return t;
+}
 // ---- FM-1（skiff）の AJ6 形式 → alpha Juno 形式。F0 7D 41 4A 36 <コーラス> <39個> F7 ----
 inline int nearIdx(const double* tab, double x, int from = 0) {
     int b = from; double e = 1e9;
@@ -116,7 +131,8 @@ inline std::vector<Tone> parseSyx(const uint8_t* u, size_t n, const std::string&
         const size_t len = (j < n ? j + 1 : n) - i; const uint8_t* m = u + i;
         if (len == 266 && m[1] == 0x41 && m[2] == 0x37 && m[4] == 0x23 && m[5] == 0x20 && m[6] == 0x01) {
             for (int t = 0; t < 4; ++t) { Tone x; const int o = 9 + t * 64; for (int k = 0; k < 32; ++k) x.r[(size_t) k] = (uint8_t) ((m[o + 2 * k] & 15) | ((m[o + 2 * k + 1] & 15) << 4)); out.push_back(x); }
-        } else if (len == 46 && m[1] == 0x7D && m[2] == 0x41 && m[3] == 0x4A && m[4] == 0x36) { ajIdx.push_back(out.size()); out.push_back(aj6ToTone(m)); }
+        } else if (len == 38 && m[1] == 0x7D && m[2] == 0x41 && m[3] == 0x4A && m[4] == 0x36 && m[37] == 0xF7) { ajIdx.push_back(out.size()); out.push_back(aj6v2ToTone(m)); }   // 新しいAJ6（32個の値）
+        else if (len == 46 && m[1] == 0x7D && m[2] == 0x41 && m[3] == 0x4A && m[4] == 0x36) { ajIdx.push_back(out.size()); out.push_back(aj6ToTone(m)); }
         else if (len >= 8 && m[1] == 0x41 && m[2] == 0x35 && m[4] == 0x23 && m[5] == 0x20 && m[6] == 0x01 && (len == 44 || len == 54)) out.push_back(aprToTone(m, len));
         i = j + 1;
     }
