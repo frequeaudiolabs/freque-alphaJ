@@ -1,4 +1,7 @@
 #include "PluginEditor.h"
+// 日本語の文字列は、必ず U8("…") で包む（包まないと JUCE が UTF-8 として読まず、文字化けする）
+static inline juce::String U8(const char* s) { return juce::String::fromUTF8(s); }
+
 namespace { constexpr int kCell = 66, kKnobH = 80, kComboH = 46, kPad = 10, kHead = 22, kCols = 4, kTop = 64, kWidth = 4 * (4 * kCell + 2 * kPad + 8) + 24; }
 
 AJEditor::AJEditor(AJProcessor& p) : AudioProcessorEditor(&p), proc(p) {
@@ -42,28 +45,28 @@ AJEditor::AJEditor(AJProcessor& p) : AudioProcessorEditor(&p), proc(p) {
     prev.onClick = [this] { if (!proc.bank.empty()) choose((proc.bankIndex + (int) proc.bank.size() - 1) % (int) proc.bank.size()); };
     next.onClick = [this] { if (!proc.bank.empty()) choose((proc.bankIndex + 1) % (int) proc.bank.size()); };
     load.onClick = [this] {
-        chooser = std::make_unique<juce::FileChooser>("alpha Juno / JUNE-21 の .syx を選ぶ", juce::File(), "*.syx;*.SYX");
+        chooser = std::make_unique<juce::FileChooser>(U8("alpha Juno / JUNE-21 の .syx を選ぶ"), juce::File(), "*.syx;*.SYX");
         chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this](const juce::FileChooser& fc) {
             auto f = fc.getResult(); if (!f.existsAsFile()) return;
             const int n = proc.loadSyx(f);
-            if (!n) { status.setText("音色が見つかりませんでした（alpha Juno の syx か、FM-1 の AJ6 形式を選んでください）", juce::dontSendNotification); return; }
-            refreshBank(); status.setText(juce::String(n) + " 音を読み込みました", juce::dontSendNotification); choose(0);
+            if (!n) { status.setText(U8("音色が見つかりませんでした（alpha Juno の syx か、FM-1 の AJ6 形式を選んでください）"), juce::dontSendNotification); return; }
+            refreshBank(); status.setText(juce::String(n) + U8(" 音を読み込みました"), juce::dontSendNotification); choose(0);
         });
     };
     save.onClick = [this] {
-        chooser = std::make_unique<juce::FileChooser>("いまの音を .syx で保存", juce::File(proc.currentName().trim() + ".syx"), "*.syx");
+        chooser = std::make_unique<juce::FileChooser>(U8("いまの音を .syx で保存"), juce::File(proc.currentName().trim() + ".syx"), "*.syx");
         chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this](const juce::FileChooser& fc) {
             auto f = fc.getResult(); if (f == juce::File()) return;
-            auto bytes = aj::buildApr(proc.currentTone()); f.withFileExtension("syx").replaceWithData(bytes.data(), bytes.size()); status.setText("保存しました", juce::dontSendNotification);
+            auto bytes = aj::buildApr(proc.currentTone()); f.withFileExtension("syx").replaceWithData(bytes.data(), bytes.size()); status.setText(U8("保存しました"), juce::dontSendNotification);
         });
     };
     saveBank.onClick = [this] {
-        if (proc.bank.empty()) { status.setText("音色の一覧がありません（先に Load .syx で読み込んでください）", juce::dontSendNotification); return; }
-        chooser = std::make_unique<juce::FileChooser>("音色の一覧をまとめて .syx で保存", juce::File("bank.syx"), "*.syx");
+        if (proc.bank.empty()) { status.setText(U8("音色の一覧がありません（先に Load .syx で読み込んでください）"), juce::dontSendNotification); return; }
+        chooser = std::make_unique<juce::FileChooser>(U8("音色の一覧をまとめて .syx で保存"), juce::File("bank.syx"), "*.syx");
         chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting, [this](const juce::FileChooser& fc) {
             auto f = fc.getResult(); if (f == juce::File()) return;
             auto tones = proc.bank; if (proc.bankIndex >= 0 && proc.bankIndex < (int) tones.size()) tones[(size_t) proc.bankIndex] = proc.currentTone();
-            auto bytes = aj::buildSyx(tones); f.withFileExtension("syx").replaceWithData(bytes.data(), bytes.size()); status.setText(juce::String((int) tones.size()) + " 音を保存しました", juce::dontSendNotification);
+            auto bytes = aj::buildSyx(tones); f.withFileExtension("syx").replaceWithData(bytes.data(), bytes.size()); status.setText(juce::String((int) tones.size()) + U8(" 音を保存しました"), juce::dontSendNotification);
         });
     };
     proc.onToneChanged = [this] { refreshName(); };
